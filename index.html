@@ -2,65 +2,202 @@
 <html lang="en">
 
 <head>
-    <meta charset="UTF-8">
-    <title>Assignment 1</title>
-    <link rel="stylesheet" href="css/styles.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Understanding the Integral</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <link rel="stylesheet" href="css/styles.css">
 </head>
 
 <body>
-    <div class="container">
-        <div id="left-box">
-            <h2>Monthly U.S. Weather Trends in 2017</h2>
-            <div id="value"></div>
-            <div id="slider"></div>
-            Select a state: <select id="stateVariable" class="variable"></select>
-            Point size: <input type="number" id="sizeVariable" class="variable" style="width:100px">
-            <div id="buttons">
-                <label><input type="radio" name="toggle" id="TMAX" class="variable" checked>
-                    <span>Max Temperature</span></label>
-                <label><input type="radio" name="toggle" id="TMIN" class="variable">
-                    <span>Min Temperature</span></label>
-                <label><input type="radio" name="toggle" id="TAVG" class="variable">
-                    <span>Avg Temperature</span></label>
-                <label><input type="radio" name="toggle" id="PRCP" class="variable">
-                    <span>Precipitation</span></label>
-                <label><input type="radio" name="toggle" id="SNOW" class="variable">
-                    <span>Snowfall</span></label>
-                <label><input type="radio" name="toggle" id="SNWD" class="variable">
-                    <span>Snow Depth</span></label>
-            </div>
-            <!-- <div>
-                <h3 id="detail-title">Detail View</h3>
-                <p id="detail-text"></p>
-            </div> -->
-            <!-- Y: <select id="yVariable" class="variable"></select>
-            size: <select id="sizeVariable" class="variable"></select> -->
-        </div>
-        <div id="tooltip" style="display:none"></div>
-        <div id="vis"></div>
+  <div class="container">
+
+    <h1>How Does Integration Work?</h1>
+    <p class="subtitle">
+      Using infinitely many rectangles to find the area under a curve.
+    </p>
+
+    <div class="panel">
+      <div class="equation">f(x)=x^2</div>
+      <svg id="chart" viewBox="0 0 850 450"></svg>
     </div>
-    <script src="https://d3js.org/d3.v7.min.js"></script>
-    <script src="https://unpkg.com/d3-simple-slider"></script>
-    <script src="https://d3js.org/d3-transition.js"></script>
-    <script src="https://unpkg.com/topojson-client@3"></script>
-    <!-- <script src="https://d3js.org/d3-hexbin.v0.2.min.js"></script> -->
-    <script src="js/script.js"></script>
+
+    <div class="panel">
+      <div class="controls">
+        <div>
+          <label>
+            Number of rectangles:
+            <strong id="nLabel" class="blue">8</strong>
+          </label>
+          <input id="count" type="range" min="1" max="100" value="8">
+        </div>
+
+        <div>
+          <label>Rectangle sampling method</label>
+          <select id="method">
+            <option value="left">Left endpoints</option>
+            <option value="right">Right endpoints</option>
+            <option value="mid">Midpoints</option>
+          </select>
+        </div>
+
+        <div>
+          <label>Explore convergence</label>
+          <button id="animate">▶ Animate convergence</button>
+        </div>
+
+        <div>
+          <label>Reset experiment</label>
+          <button id="reset">↺ Reset</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="stats">
+        <div class="stat">
+          <small>Riemann sum</small>
+          <strong id="approx" class="blue">0</strong>
+        </div>
+        <div class="stat">
+          <small>Exact integral</small>
+          <strong class="green">2.66667</strong>
+        </div>
+        <div class="stat">
+          <small>Absolute error</small>
+          <strong id="error" class="orange">0</strong>
+        </div>
+        <div class="stat">
+          <small>Rectangle width (Δx)</small>
+          <strong id="width">0</strong>
+        </div>
+      </div>
+    </div>
+
+    <section class="story">
+      <div class="story-intro">
+        <span class="eyebrow">THE MATHEMATICS OF AREA</span>
+        <h2>From a curve to an integral.</h2>
+      </div>
+
+      <div class="story-layout">
+
+        <!-- Sticky mathematical notation -->
+        <div class="equation-stage">
+          <div class="stage-label">THE MATHEMATICAL IDEA</div>
+          <div id="equation" class="equation-display">
+            <span class="token visible">Area</span>
+            <span class="token visible">under</span>
+            <span class="token visible">the</span>
+            <span class="token visible">curve</span>
+          </div>
+          <div id="equation-caption">
+            We want to calculate the area beneath
+            a function.
+          </div>
+          <div class="progress-track">
+            <div id="progress-fill"></div>
+          </div>
+          <div id="step-number">STEP 01 / 05</div>
+        </div>
+
+        <!-- Scrolling narrative -->
+        <div class="story-steps">
+
+          <article class="story-step active" data-step="0" data-n="1">
+            <span class="step-tag">01 / THE QUESTION</span>
+            <h2>What is the area under a curve?</h2>
+            <p>
+              Consider the function f(x) = x².
+              We want to calculate the area between
+              the curve and the x-axis, from a to b.
+            </p>
+            <p>
+              The interval is our starting point.
+              We need a way to measure the region
+              enclosed by the curve.
+            </p>
+            <div class="math-hint">
+              Our interval: [a, b]
+            </div>
+          </article>
+
+          <article class="story-step" data-step="1" data-n="1">
+            <span class="step-tag">02 / ONE RECTANGLE</span>
+            <h2>Let's approximate the area.</h2>
+            <p>
+              Imagine covering the region with a
+              rectangle. Its width is Δx and its
+              height is determined by the function.
+            </p>
+            <p>
+              The area of this rectangle is simply
+              its width multiplied by its height.
+            </p>
+            <div class="math-hint">
+              Rectangle area = f(x₁) × Δx
+            </div>
+          </article>
+
+          <article class="story-step" data-step="2" data-n="8">
+            <span class="step-tag">03 / ADD THE PIECES</span>
+            <h2>What if we use more rectangles?</h2>
+            <p>
+              Divide the interval into smaller
+              pieces. Each rectangle represents
+              a contribution to the total area.
+            </p>
+            <p>
+              We add every rectangle's area
+              together to get an approximation.
+            </p>
+            <div class="math-hint">
+              Total area ≈ A₁ + A₂ + A₃ + ... + Aₙ
+            </div>
+          </article>
+
+          <article class="story-step" data-step="3" data-n="40">
+            <span class="step-tag">04 / SUMMATION</span>
+            <h2>We can express this mathematically.</h2>
+            <p>
+              Instead of writing every rectangle
+              individually, we use sigma notation to write the Riemann Sum.
+            </p>
+            <p>
+              The summation adds the height times
+              the width of every rectangle.
+            </p>
+            <div class="math-hint">
+              Aₙ = Σ f(xᵢ) Δx
+            </div>
+          </article>
+
+          <article class="story-step" data-step="4" data-n="100">
+            <span class="step-tag">05 / THE LIMIT</span>
+            <h2>What happens with infinitely many pieces?</h2>
+            <p>
+              As we increase the number of
+              rectangles, their widths approach zero.
+              Our approximation approaches the
+              exact area.
+            </p>
+            <div class="math-hint">
+              The infinite Riemann sum becomes an integral.
+            </div>
+          </article>
+
+        </div>
+      </div>
+    </section>
+    <footer class="acknowledgement">
+      Built with AI assistance.
+    </footer>
+  </div>
+  <button id="back-to-top" aria-label="Return to top">↑ Back to Top</button>
 </body>
 
 </html>
-
-<!--
-Repurposed for positioning elements
-Source - https://stackoverflow.com/a/55430864
-Posted by Dostonbek Oripjonov, modified by community. See post 'Timeline' for change history
-Retrieved 2026-10-16, License - CC BY-SA 4.0
-
-Creating US map
-Source - https://billmill.org/making_a_us_map.html
-Source - https://observablehq.com/@d3/u-s-map
-
-Toggle buttons
-Source - https://stackoverflow.com/a/12524483
-Posted by Simon Darby, modified by community. See post 'Timeline' for change history
-Retrieved 2026-10-16, License - CC BY-SA 3.0
--->
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="https://unpkg.com/d3-simple-slider"></script>
+<script src="https://d3js.org/d3-transition.js"></script>
+<script src="js/script.js"></script>
