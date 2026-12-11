@@ -1,357 +1,383 @@
-const parseTime = d3.timeParse("%Y%m%d");
-
-const states =
-{
-    // 'District of Columbia': 'DC',
-    'Alabama': 'AL', 'Alaska': 'AK', 'Arizona': 'AZ', 'Arkansas': 'AR', 'California': 'CA',
-    'Colorado': 'CO', 'Connecticut': 'CT', 'Delaware': 'DE', 'Florida': 'FL', 'Georgia': 'GA',
-    'Hawaii': 'HI', 'Idaho': 'ID', 'Illinois': 'IL', 'Indiana': 'IN', 'Iowa': 'IA',
-    'Kansas': 'KS', 'Kentucky': 'KY', 'Louisiana': 'LA', 'Maine': 'ME', 'Maryland': 'MD',
-    'Massachusetts': 'MA', 'Michigan': 'MI', 'Minnesota': 'MN', 'Mississippi': 'MS', 'Missouri': 'MO',
-    'Montana': 'MT', 'Nebraska': 'NE', 'Nevada': 'NV', 'New Hampshire': 'NH', 'New Jersey': 'NJ',
-    'New Mexico': 'NM', 'New York': 'NY', 'North Carolina': 'NC', 'North Dakota': 'ND', 'Ohio': 'OH',
-    'Oklahoma': 'OK', 'Oregon': 'OR', 'Pennsylvania': 'PA', 'Rhode Island': 'RI', 'South Carolina': 'SC',
-    'South Dakota': 'SD', 'Tennessee': 'TN', 'Texas': 'TX', 'Utah': 'UT', 'Vermont': 'VT',
-    'Virginia': 'VA', 'Washington': 'WA', 'West Virginia': 'WV', 'Wisconsin': 'WI', 'Wyoming': 'WY'
-};
-const statecodes = Object.values(states)
-const options = ["TMIN", "TMAX", "TAVG", "PRCP", "SNOW", "SNWD"]
-
-let currentData = []
-let monthlyData = []
-let months = []
-for (let i = 0; i < 9; i++) {
-    months.push(new Date(2017, i, 1))
-}
-let monthRange = createMonthRange(months[0], months[8]) // Jan 2017 - Sep 2017
-let stateVar = ["AL"]
-let sizeVar = 4
-let yVar = "TMAX"
-let yDomain = []
-const margin = { top: 20, right: 30, bottom: 40, left: 50 };
-const width = 800 - margin.left - margin.right;
-const height = 600 - margin.top - margin.bottom;
-const t = 2000 // delay in ms
-
-const svg = d3.select("#vis")
-    .append("svg")
-    .attr("width", width + margin.left + margin.right)
-    .attr("height", height + margin.top + margin.bottom)
-    .style("margin-top", "50px")
+const svg = d3.select("#chart");
+const W = 850, H = 450;
+const margin = { top: 30, right: 35, bottom: 65, left: 75 };
+const innerW = W - margin.left - margin.right;
+const innerH = H - margin.top - margin.bottom;
 
 const g = svg.append("g")
-    .attr("transform", `translate(${margin.left}, ${margin.top})`)
+  .attr("transform",
+    `translate(${margin.left},${margin.top})`);
 
-function init() {
-    d3.csv("./data/weather.csv", d => ({
-        station: d.station,
-        state: d.state,
-        lat: +d.latitude,
-        long: +d.longitude,
-        elevation: +d.elevation,
-        date: parseTime(d.date),
-        TMIN: +d.TMIN, // degrees F
-        TMAX: +d.TMAX,
-        TAVG: +d.TAVG,
-        AWND: +d.AWND,
-        WDF5: +d.WDF5,
-        WSFS: +d.WSFS,
-        SNOW: +d.SNOW,
-        SNWD: +d.SNWD,
-        PRCP: +d.PRCP
-    }))
-        .then(data => {
-            // console.time()
-            // months[jan] = {"MD":[readings], "ME":[readings], ...}
-            for (let i = 0; i < 9; i++) {
-                monthlyData.push({})
-                statecodes.forEach(s => {
-                    monthlyData[i][s] = []
-                })
-            }
-            data.forEach(d => {
-                // take data from US states
-                if (statecodes.includes(d.state)) {
-                    const m = d.date.getMonth()
-                    const s = d.state
-                    monthlyData[m][s].push(d)
-                }
-            })
-            setupSelector()
+const x = d3.scaleLinear()
+  .domain([0, 2]).range([0, innerW]);
 
-            setCurrentData()
-            updateAxes()
-            updateVis()
-        })
-        .catch(error => console.error('Error loading data:', error))
+const y = d3.scaleLinear()
+  .domain([0, 4.5]).range([innerH, 0]);
+
+const f = x => x * x;
+const exactArea = 8 / 3;
+
+const xAxis = g.append("g")
+  .attr("transform", `translate(0,${innerH})`);
+
+const yAxis = g.append("g");
+
+const xGrid = g.append("g").attr("class", "grid");
+const yGrid = g.append("g").attr("class", "grid");
+
+xGrid.call(d3.axisBottom(x).tickSize(innerH).tickFormat(""));
+yGrid.call(d3.axisLeft(y).tickSize(-innerW).tickFormat(""));
+
+xAxis.call(d3.axisBottom(x));
+yAxis.call(d3.axisLeft(y));
+
+g.append("text")
+  .attr("x", innerW / 2)
+  .attr("y", innerH + 48)
+  .attr("fill", "#cbd5e1")
+  .attr("text-anchor", "middle")
+  .text("x");
+
+g.append("text")
+  .attr("transform", "rotate(-90)")
+  .attr("x", -innerH / 2)
+  .attr("y", -50)
+  .attr("fill", "#cbd5e1")
+  .attr("text-anchor", "middle")
+  .text("f(x)");
+
+const curve = d3.range(0, 2.01, 0.01)
+  .map(v => ({ x: v, y: f(v) }));
+
+const line = d3.line()
+  .x(d => x(d.x))
+  .y(d => y(d.y))
+  .curve(d3.curveMonotoneX);
+
+const area = d3.area()
+  .x(d => x(d.x))
+  .y0(y(0))
+  .y1(d => y(d.y))
+  .curve(d3.curveMonotoneX);
+
+// Continuous area beneath the curve
+g.append("path")
+  .datum(curve)
+  .attr("d", area)
+  .attr("fill", "#38bdf8")
+  .attr("opacity", 0.10);
+
+// Riemann rectangles
+const rectangles = g.append("g");
+
+// Function curve, drawn on top
+g.append("path")
+  .datum(curve)
+  .attr("d", line)
+  .attr("fill", "none")
+  .attr("stroke", "#38bdf8")
+  .attr("stroke-width", 4);
+
+// Curve label
+// g.append("text")
+//   .attr("x",x(1.65))
+//   .attr("y",y(f(1.65))-16)
+//   .attr("fill","#7dd3fc")
+//   .attr("font-size",16)
+//   .text("f(x) = x²");
+
+// Vertical endpoint markers
+const markers = g.append("g");
+
+markers.selectAll("line")
+  .data([0, 2])
+  .join("line")
+  .attr("x1", d => x(d))
+  .attr("x2", d => x(d))
+  .attr("y1", 0)
+  .attr("y2", innerH)
+  .attr("stroke", "#64748b")
+  .attr("stroke-dasharray", "5 5");
+
+// Rectangle tooltip
+const tooltip = g.append("text")
+  .attr("fill", "white")
+  .attr("font-size", 13)
+  .style("opacity", 0);
+
+function render() {
+  const n = +document.getElementById("count").value;
+  const method = document.getElementById("method").value;
+  const dx = 2 / n;
+
+  const data = d3.range(n).map(i => {
+    const left = i * dx;
+    const right = (i + 1) * dx;
+
+    let sample;
+    if (method === "left") sample = left;
+    else if (method === "right") sample = right;
+    else sample = (left + right) / 2;
+
+    const height = f(sample);
+
+    return {
+      i, left, right, sample, height,
+      contribution: height * dx
+    };
+  });
+
+  const total = d3.sum(data, d => d.contribution);
+
+  document.getElementById("nLabel").textContent = n;
+  document.getElementById("approx").textContent =
+    total.toFixed(6);
+  document.getElementById("error").textContent =
+    Math.abs(exactArea - total).toFixed(6);
+  document.getElementById("width").textContent =
+    dx.toFixed(5);
+
+  const rects = rectangles.selectAll("rect")
+    .data(data, d => d.i);
+
+  rects.exit()
+    .transition().duration(200)
+    .attr("height", 0)
+    .remove();
+
+  const entered = rects.enter()
+    .append("rect")
+    .attr("y", y(0))
+    .attr("height", 0)
+    .attr("fill", "#38bdf8")
+    .attr("fill-opacity", 0.30)
+    .attr("stroke", "#0284c7")
+    .attr("stroke-width", 0.8);
+
+  entered.merge(rects)
+    .on("mouseenter", function (event, d) {
+      d3.select(this)
+        .attr("fill", "#fbbf24")
+        .attr("fill-opacity", 0.8);
+
+      tooltip
+        .attr("x", x(d.sample))
+        .attr("y", y(d.height) - 12)
+        .style("opacity", 1)
+        .text(`Area: ${d.contribution.toFixed(4)}`);
+    })
+    .on("mouseleave", function () {
+      d3.select(this)
+        .attr("fill", "#38bdf8")
+        .attr("fill-opacity", 0.30);
+      tooltip.style("opacity", 0);
+    })
+    .transition()
+    .duration(450)
+    .attr("x", d => x(d.left))
+    .attr("width", d => Math.max(0, x(d.right) - x(d.left)))
+    .attr("y", d => y(d.height))
+    .attr("height", d => y(0) - y(d.height));
 }
 
-// Set up vis controls.
-function setupSelector() {
-    // Create month slider.
-    // console.log(monthRange)
-    let slider = d3
-        .sliderBottom()
-        .min(monthRange[0])
-        .max(monthRange[1])
-        .marks(months)
-        .tickFormat(d3.timeFormat("%b"))
-        .width(300)
-        .default(monthRange)
-        .on("onchange", v => {
-            monthRange = createMonthRange(v[0], v[1])
-            setCurrentData()
-            updateAxes()
-            updateVis()
-        })
+document.getElementById("count")
+  .addEventListener("input", render);
 
-    d3.select('#slider')
-        .append('svg')
-        .attr('width', 2 * width)
-        .attr('height', 100)
-        .append('g')
-        .attr('transform', 'translate(30,30)')
-        .call(slider);
+document.getElementById("method")
+  .addEventListener("change", render);
 
-    d3.selectAll(".variable")
-        // loop over each dropdown button
-        .each(function () {
-            d3.select(this).selectAll('myOptions')
-                .data(Object.keys(states))
-                .enter()
-                .append('option')
-                .text(d => d) // The displayed text
-                .attr("value", d => states[d]) // The actual value used in the code
-        })
-        .on("change", function (event) {
-            const id = d3.select(this).property("id")
+let animation = null;
 
-            if (d3.select(this).property("checked")) {
-                yVar = id
-            }
-            else if (id == "stateVariable") {
-                stateVar = [d3.select(this).property("value")]
-                // console.log(stateVar)
-            }
-            else if (id == "sizeVariable") {
-                sizeVar = d3.select(this).property("value")
-            }
-            setCurrentData()
-            updateAxes()
-            updateVis()
-        })
-}
-
-function updateAxes() {
-    console.log()
-    svg.selectAll('.axis').remove()
-    svg.selectAll('.labels').remove()
-
-    xScale = d3.scaleTime()
-        .domain([monthRange[0], d3.timeDay.offset(monthRange[1], 30)])
-        .range([margin.left, width - margin.right])
-    const xAxis = d3.axisBottom(xScale)
-        .ticks(d3.timeMonth.every(1))
-        .tickFormat(d3.timeFormat("%b"))
-
-    svg.append("g")
-        .attr("class", "axis")
-        .attr("transform", `translate(${margin.left},${height - margin.bottom / 2})`)
-        .call(xAxis);
-
-    yScale = d3.scaleLinear()
-        .domain(yDomain)//[-40,140])
-        .range([height - margin.bottom, margin.top]);
-    const yAxis = d3.axisLeft(yScale)
-
-    svg.append("g")
-        .attr("class", "axis")
-        .attr("transform", `translate(${margin.left + margin.right}, ${margin.top})`)
-        .call(yAxis);
-
-    // // X-axis label
-    svg.append("text")
-        .attr('class', 'labels')
-        .attr("x", width / 2 + margin.left)
-        .attr("y", height + margin.top + 2 * margin.top / 3)
-        .attr("text-anchor", "middle")
-        .text(`Month in ${stateVar[0]}`) // Displays the current x-axis variable
-
-    // // Y-axis label (rotated)
-    svg.append("text")
-        .attr('class', 'labels')
-        .attr("transform", "rotate(-90)")
-        .attr("x", -height / 2)
-        .attr("y", margin.top)
-        .attr("text-anchor", "middle")
-        .text(convertLabel(yVar)) // Displays the current y-axis variable
-}
-
-function updateVis() {
-    const color = getColorScale()
-    switch (yVar) {
-        case "TMIN":
-        case "TMAX":
-        case "TAVG":
-            color.domain([0, 100])
-            break;
-        default: color.domain(yDomain)
+document.getElementById("animate")
+  .addEventListener("click", function () {
+    if (animation) {
+      clearInterval(animation);
+      animation = null;
+      this.textContent = "▶ Animate convergence";
+      return;
     }
-    // .domain([0,120])//yDomain
-    let allRecs = []
-    for (let m = monthRange[0].getMonth(); m < monthRange[1].getMonth(); m++) {
-        const month = currentData[m]
-        statecodes.forEach(s => {
-            if (month[s]) {
-                const recs = Object.entries(month[s]).map((a, b) => a[1])
-                recs.forEach(r => allRecs.push(r))
-            }
-        })
-    }
-    console.time()
-    const mappedRecs = allRecs.map(d => ({
-        yval: d[yVar],
-        lab: convertLabel(yVar),
-        cx: xScale(d.date),
-        cy: yScale(d[yVar]),
-        fill: color(d[yVar]),
-        date: d3.timeFormat("%B %d, %Y")(d.date),
-        state: d.state
-    }));
-    // console.log(mappedRecs)
-    // console.log(g.selectAll(".points"))
-    g.selectAll(".points")
-        .data(mappedRecs)
-        .join(
-            function (enter) {
-                return enter
-                    .append("circle")
-                    .attr("class", "points")
-                    // .attr("cx", 0)
-                    // .attr("cy",0)
-                    .attr("transform", d => `translate(${d.cx}, ${d.cy})`)
-                    .attr("r", 0)
-                    .attr("opacity", 0.8)
-                    .attr('stroke', 'black')
-                    .attr("stroke-width", "0px")
-                    .style("fill", d => d.fill)
-                    .on('mouseover', function (event, d) {
-                        d3.select('#tooltip')
-                            .style("display", 'block')
-                            .html(
-                                `<strong>${d.state}</strong><br/>${d.date}<br/>
-                        ${d.lab}: ${d.yval}`)
-                            .style("left", (event.pageX + 20) + "px")
-                            .style("top", (event.pageY - 28) + "px")
-                            .style('stroke', 'black')
-                        d3.select(this)
-                            .style('stroke-width', '3px')
-                    })
-                    .on("mouseout", function (event, d) {
-                        d3.select('#tooltip')
-                            .style('display', 'none') // Hide tooltip when cursor leaves
-                        d3.select(this)
-                            .style('stroke-width', '0px')
-                    })
-                    // .on("click", (e,d) => {
-                    //     updateDetailView(d)
-                    // })
-                    .transition()
-                    .duration(300)
-                    .delay((d, i) => i * 1.5)
-                    .attr('stroke-width', '0.1px')
-                    .attr("r", sizeVar)
-            },
-            function (update) {
-                return update
-                    .attr('stroke-width', '0.1px')
-                    .transition()
-                    .duration(300)
-                    .delay((d, i) => i * 1.25)
-                    .attr("transform", d => `translate(${d.cx}, ${d.cy})`)
-                    .attr('stroke', 'black')
 
-                    .style("fill", d => d.fill)
-                    .attr("r", sizeVar)
-            },
-            function (exit) {
-                return exit
-                    .transition()
-                    .duration(100)
-                    .delay((d, i) => i * 1.05)
-                    .remove()
-            })
-    console.timeEnd()
+    let n = 1;
+    this.textContent = "Ⅱ Pause animation";
+
+    document.getElementById("count").value = n;
+    render();
+
+    animation = setInterval(() => {
+      n = n < 10 ? n + 1 : Math.min(100, n + 5);
+
+      document.getElementById("count").value = n;
+      render();
+
+      if (n >= 100) {
+        clearInterval(animation);
+        animation = null;
+        document.getElementById("animate").textContent =
+          "▶ Animate convergence";
+      }
+    }, 350);
+  });
+
+document.getElementById("reset")
+  .addEventListener("click", () => {
+    if (animation) clearInterval(animation);
+    animation = null;
+    document.getElementById("animate").textContent =
+      "▶ Animate convergence";
+    document.getElementById("count").value = 8;
+    document.getElementById("method").value = "left";
+    render();
+  });
+
+const storyEquations = [
+  {
+    tokens: [
+      ["f(x)", false],
+      ["=", false],
+      ["x²", true]
+    ],
+    caption:
+      "Start with a function. We want to measure the area underneath it."
+  },
+  {
+    tokens: [
+      ["A₁", true],
+      ["=", false],
+      ["f(x₁)", false],
+      ["·", false],
+      ["Δx", true]
+    ],
+    caption:
+      "One rectangle contributes its height multiplied by its width."
+  },
+  {
+    tokens: [
+      ["A", false],
+      ["≈", false],
+      ["A₁", true],
+      ["+", false],
+      ["A₂", true],
+      ["+", false],
+      ["…", false],
+      ["+", false],
+      ["Aₙ", true]
+    ],
+    caption:
+      "The total area is approximated by adding all rectangle areas."
+  },
+  {
+    tokens: [
+      ["Aₙ", false],
+      ["=", false],
+      ["Σ", true],
+      ["f(xᵢ)", false],
+      ["Δx", true]
+    ],
+    caption:
+      "Sigma notation compactly represents the sum of all the small areas."
+  },
+  {
+    tokens: [
+      ["lim n→∞", true],
+      ["Aₙ", false],
+      ["=", false],
+      ["∫", false],
+      ["x²", false],
+      ["dx", true],
+      ["on [a,b]", false]
+    ],
+    caption:
+      "As the rectangle width approaches zero, the Riemann sum becomes the definite integral."
+  }
+];
+
+function updateEquation(step) {
+  const equation = document.getElementById("equation");
+  const caption = document.getElementById("equation-caption");
+
+  // Fade out old mathematical tokens
+  equation.querySelectorAll(".token").forEach(token => {
+    token.classList.remove("visible");
+  });
+
+  // Build the new notation
+  setTimeout(() => {
+    equation.innerHTML = "";
+
+    storyEquations[step].tokens.forEach(
+      ([value, highlight], index) => {
+        const token = document.createElement("span");
+        token.className = "token" +
+          (highlight ? " highlight" : "");
+        token.textContent = value;
+
+        equation.appendChild(token);
+        // Stagger the appearance of each symbol
+        setTimeout(() => {
+          token.classList.add("visible");
+        }, index * 130 + 80);
+      }
+    );
+
+    caption.textContent =
+      storyEquations[step].caption;
+
+    document.getElementById("progress-fill").style.width =
+      ((step + 1) / storyEquations.length * 100) + "%";
+
+    document.getElementById("step-number").textContent =
+      `STEP 0${step + 1} / 05`;
+
+  }, 250);
 }
 
-// function updateDetailView(rec) {
-//     // let stateName = selectedState.data()[0]["properties"]["name"]
-//     d3.select("#detail-title")
-//     .html(`<h4>Detail View: ${rec.state}</h4>
-//         <p>Month: ${rec.date}</p><p>Max Temp Range: ${1}-${10}F</p>`) 
-// }
-// Filter for data from selected states within month range/
-// determine y domain 
-function setCurrentData() {
-    let yDom = [null, null]
-    currentData = [{}, {}, {}, {}, {}, {}, {}, {}, {}];
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    if (!entry.isIntersecting) return;
 
-    let m1 = monthRange[0].getMonth();
-    let m2 = monthRange[1].getMonth();
+    const step = +entry.target.dataset.step;
+    const n = +entry.target.dataset.n;
 
-    for (m1; m1 < m2; m1++) {
-        const mData = monthlyData[m1];
-        stateVar.forEach(s => {
-            currentData[m1][s] = mData[s]
-            const currDomain = d3.extent(mData[s], d => d[yVar])
+    document.querySelectorAll(".story-step")
+      .forEach(el => el.classList.remove("active"));
 
-            // find min and max for yVar
-            if (yDom[0] == null || yDom[1] == null) yDom = currDomain
-            if (currDomain[0] <= yDom[0]) yDom[0] = currDomain[0]
-            if (currDomain[1] >= yDom[1]) yDom[1] = currDomain[1]
-            // console.log("Curr domain:",currDomain)
-            // console.log("Y domain:",yDom)
-        })
-    }
-    yDomain = yDom
-    // console.log(yVar)
-    // console.log(currentData)
-}
+    entry.target.classList.add("active");
 
-function createMonthRange(m1, m2) {
-    return [new Date(m1), new Date(m2)]//d3.timeDay.offset(new Date(m2),30)]
-}
+    document.getElementById("count").value = n;
+    document.getElementById("method").value =
+      step >= 3 ? "mid" : "left";
 
-function convertLabel(str) {
-    switch (str) {
-        case 'TMAX': return "Max Temp (F)"
-        case 'TMIN': return "Min Temp (F)"
-        case 'TAVG': return "Avg Temp (F)"
-        case 'SNOW': return "Snowfall (In)"
-        case 'SNWD': return "Snow Depth (In)"
-        case 'PRCP': return "Precipitation (In)"
-        default: return "noValue"
-    }
-}
+    render();
+    updateEquation(step);
+  });
+}, {
+  threshold: 0.5,
+  rootMargin: "-10% 0px -10% 0px"
+});
 
-function getColorScale() {
-    switch (yVar) {
-        case 'TMAX': //return d3.scaleSequential(d3.interpolateYlOrBr)
-        case 'TMIN': //return d3.scaleSequential(d3.interpolateCool)
-        case 'TAVG': {
-            return d3.scaleSequential().interpolator(t => d3.interpolateRdYlBu(1 - t))
-        }//.interpolator(t => d3.interpolateSpectral(1-t))
-        case 'SNOW': {
-            return d3.scaleSequential(d3.interpolateBuPu)
-        }
-        case 'SNWD': {
-            return d3.scaleSequential(d3.interpolateBlues)
-        }
-        case 'PRCP': {
-            return d3.scaleSequential(d3.interpolateBrBG)
-        }
-        // default: return "noValue"
-    }
-}
+document.querySelectorAll(".story-step")
+  .forEach(step => observer.observe(step));
 
-window.addEventListener("load", init());
+const backToTop = document.getElementById("back-to-top");
+
+// Show button after scrolling
+window.addEventListener("scroll", () => {
+  if (window.scrollY > 400) {
+    backToTop.classList.add("visible");
+  } else {
+    backToTop.classList.remove("visible");
+  }
+});
+
+// Smoothly return to the beginning
+backToTop.addEventListener("click", () => {
+  window.scrollTo({
+    top: 0,
+    behavior: "smooth"
+  });
+});
+
+// Initial state
+updateEquation(0);
+
+render();
